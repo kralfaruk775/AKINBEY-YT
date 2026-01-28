@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>M.Faruk Slither Ultimate</title>
+    <style>
+        body { margin: 0; background: #000; color: white; overflow: hidden; font-family: 'Arial Black', sans-serif; touch-action: none; }
+        canvas { display: block; }
+        
+        /* UI Panelleri */
+        #score-ui { position: fixed; top: 15px; left: 15px; z-index: 10; background: rgba(0,0,0,0.8); padding: 15px; border-radius: 10px; border: 1px solid #00f2ff; pointer-events: none; }
+        #leaderboard { position: fixed; top: 15px; right: 15px; background: rgba(0,0,0,0.8); padding: 10px; border-radius: 5px; font-size: 14px; z-index: 30; border-left: 3px solid #f1c40f; }
+        .leader-entry { cursor: pointer; padding: 5px; border-bottom: 1px solid #333; transition: 0.2s; }
+        
+        /* ÇIKIŞ BUTONU (MOBİL İÇİN) */
+        #exit-btn { position: fixed; bottom: 20px; right: 20px; background: #ff4757; color: white; padding: 15px 25px; border-radius: 10px; font-weight: bold; z-index: 60; cursor: pointer; display: none; border: none; }
+
+        /* Giriş Menüsü */
+        #menu { position: fixed; inset: 0; background: radial-gradient(circle, #1a1a2e, #000); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; }
+        .btn { padding: 20px 50px; background: #e94560; border: none; color: white; border-radius: 15px; font-size: 1.5em; cursor: pointer; box-shadow: 0 5px 15px rgba(233, 69, 96, 0.4); }
+        .admin-trigger { margin-top: 30px; color: #444; cursor: pointer; font-size: 0.9em; }
+
+        /* Admin Paneli */
+        #admin-panel { position: fixed; bottom: 20px; left: 20px; background: rgba(0,0,0,0.95); padding: 20px; border: 3px solid #f1c40f; display: none; z-index: 50; border-radius: 20px; width: 260px; }
+        .admin-btn { background: #f1c40f; color: black; border: none; padding: 12px; margin: 5px 0; cursor: pointer; font-weight: bold; border-radius: 8px; width: 100%; font-size: 1em; }
+    </style>
+</head>
+<body>
+
+    <div id="menu">
+        <h1 style="font-size: 3em; color: #e94560; text-shadow: 0 0 20px #e94560;">SLITHER PRO</h1>
+        <p style="color: #888;">PC: ESC ile Çıkış | Mobil: Buton ile Çıkış</p>
+        <button class="btn" onclick="gameStart()">BAŞLA</button>
+        <div class="admin-trigger" onclick="activateAdmin()">ADMİN GİRİŞİ</div>
+    </div>
+
+    <div id="score-ui">
+        <b style="color:#00f2ff; font-size: 1.2em;">FARUK</b><br>
+        Skor: <span id="val-score">0</span><br>
+        Can: <span id="val-hp">1</span>
+    </div>
+
+    <button id="exit-btn" onclick="goToMenu()">MENÜYE DÖN (ESC)</button>
+
+    <div id="leaderboard">
+        <b style="color: #f1c40f;">LİDERLER (Tıkla Öldür)</b>
+        <div id="list-box"></div>
+    </div>
+    
+    <div id="admin-panel">
+        <center><b style="color:#f1c40f">ADMİN YETKİLERİ</b></center>
+        <button class="admin-btn" onclick="addSuperScore()">+10.000 SKOR VE BÜYÜ</button>
+        <button class="admin-btn" onclick="setGodMode()">100.000 CAN (ÖLÜMSÜZ)</button>
+        <button class="admin-btn" onclick="slowTime()" style="background: #ff4757; color:white;">OYUNU YAVAŞLAT</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const WORLD_SIZE = 4000;
+        let isAdmin = false;
+        let isRunning = false;
+        let globalSpeed = 2.5;
+
+        let player = { x: 2000, y: 2000, size: 10, tail: [], angle: 0, speed: 2.5, name: "Faruk", color: "#00f2ff", score: 0, hp: 1 };
+        let bots = [];
+        let foods = [];
+
+        // --- IŞINLANMA / MENÜYE DÖNME FONKSİYONU ---
+        function goToMenu() {
+            isRunning = false;
+            document.getElementById("menu").style.display = "flex";
+            document.getElementById("admin-panel").style.display = "none";
+            document.getElementById("exit-btn").style.display = "none";
+            // Oyunu resetle
+            player = { x: 2000, y: 2000, size: 10, tail: [], angle: 0, speed: 2.5, name: "Faruk", color: "#00f2ff", score: 0, hp: 1 };
+            bots = [];
+            foods = [];
+        }
+
+        // Klavye ESC Dinleyici
+        window.addEventListener('keydown', (e) => {
+            if (e.key === "Escape") goToMenu();
+        });
+
+        function activateAdmin() {
+            if(prompt("Admin Şifresi:") === "M.FARUK76") {
+                isAdmin = true;
+                alert("Hoş geldin M. Faruk! Yetkiler açıldı.");
+                gameStart();
+            } else { alert("Şifre Yanlış!"); }
+        }
+
+        function gameStart() {
+            document.getElementById("menu").style.display = "none";
+            document.getElementById("exit-btn").style.display = "block";
+            if (isAdmin) document.getElementById("admin-panel").style.display = "block";
+            
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            
+            if(!isRunning) {
+                for(let i=0; i<40; i++) spawnBot();
+                for(let i=0; i<300; i++) spawnFood();
+                isRunning = true;
+                mainLoop();
+            }
+        }
+
+        function spawnBot() {
+            let isMega = Math.random() < 0.15;
+            let startScore = isMega ? 50000 : Math.floor(Math.random() * 500);
+            bots.push({
+                id: Math.random().toString(36).substr(2, 9),
+                name: (isMega ? "DEV_" : "Bot_") + Math.floor(Math.random()*999),
+                x: Math.random() * WORLD_SIZE,
+                y: Math.random() * WORLD_SIZE,
+                size: (startScore / 100) + 12,
+                tail: [],
+                angle: Math.random() * Math.PI * 2,
+                speed: 1.5,
+                color: isMega ? "#ff4757" : `hsl(${Math.random()*360}, 60%, 50%)`,
+                score: startScore
+            });
+        }
+
+        function spawnFood(x, y, v) {
+            foods.push({ x: x || Math.random() * WORLD_SIZE, y: y || Math.random() * WORLD_SIZE, v: v || 1, c: `hsl(${Math.random()*360}, 100%, 50%)` });
+        }
+
+        // --- ADMİN FONKSİYONLARI ---
+        function addSuperScore() { player.score += 10000; player.size += 80; }
+        function setGodMode() { player.hp = 100000; document.getElementById("val-hp").innerText = player.hp; }
+        function slowTime() { globalSpeed = 1; player.speed = 1.5; bots.forEach(b => b.speed = 0.8); }
+        function killAny(id) {
+            if(!isAdmin) return;
+            let targetIdx = bots.findIndex(b => b.id === id);
+            if(targetIdx !== -1) {
+                explodeYilan(bots[targetIdx]);
+                bots.splice(targetIdx, 1);
+                spawnBot();
+            }
+        }
+
+        function explodeYilan(obj) {
+            for(let i=0; i<obj.tail.length; i+=3) spawnFood(obj.tail[i].x, obj.tail[i].y, 10);
+        }
+
+        // --- KONTROLLER ---
+        window.onmousemove = (e) => {
+            if(!isRunning) return;
+            player.angle = Math.atan2(e.clientY - canvas.height/2, e.clientX - canvas.width/2);
+        };
+        window.ontouchmove = (e) => {
+            if(!isRunning) return;
+            let t = e.touches[0];
+            player.angle = Math.atan2(t.clientY - canvas.height/2, t.clientX - canvas.width/2);
+            return false;
+        };
+
+        function mainLoop() {
+            if(!isRunning) return;
+
+            processMovement(player);
+            bots.forEach(b => {
+                if(Math.random() < 0.02) b.angle += (Math.random()-0.5);
+                processMovement(b);
+            });
+
+            if(checkDeath(player)) {
+                player.hp--;
+                document.getElementById("val-hp").innerText = player.hp;
+                if(player.hp <= 0) { alert("Öldün Faruk!"); goToMenu(); return; }
+            }
+
+            bots.forEach((b, i) => {
+                if(checkDeath(b)) { explodeYilan(b); bots.splice(i, 1); spawnBot(); }
+            });
+
+            foods.forEach((f, i) => {
+                if(Math.hypot(player.x - f.x, player.y - f.y) < 25) {
+                    player.score += f.v;
+                    player.size += 0.3;
+                    foods.splice(i, 1);
+                    spawnFood();
+                    document.getElementById("val-score").innerText = Math.floor(player.score);
+                }
+            });
+
+            render();
+            updateLeaders();
+            requestAnimationFrame(mainLoop);
+        }
+
+        function processMovement(o) {
+            o.tail.unshift({x: o.x, y: o.y});
+            if(o.tail.length > o.size) o.tail.pop();
+            o.x += Math.cos(o.angle) * (o.speed || globalSpeed);
+            o.y += Math.sin(o.angle) * (o.speed || globalSpeed);
+            if(o.x < 0) o.x = WORLD_SIZE; if(o.x > WORLD_SIZE) o.x = 0;
+            if(o.y < 0) o.y = WORLD_SIZE; if(o.y > WORLD_SIZE) o.y = 0;
+        }
+
+        function checkDeath(obj) {
+            let allSnakes = [player, ...bots];
+            for(let s of allSnakes) {
+                if(s === obj) continue;
+                for(let p of s.tail) {
+                    if(Math.hypot(obj.x - p.x, obj.y - p.y) < 12) return true;
+                }
+            }
+            return false;
+        }
+
+        function render() {
+            ctx.fillStyle = "#000"; ctx.fillRect(0,0, canvas.width, canvas.height);
+            ctx.save();
+            ctx.translate(canvas.width/2 - player.x, canvas.height/2 - player.y);
+            ctx.strokeStyle = "#1a1a2e"; ctx.lineWidth = 10; ctx.strokeRect(0,0, WORLD_SIZE, WORLD_SIZE);
+            foods.forEach(f => {
+                ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, 5, 0, 7); ctx.fill();
+            });
+            [player, ...bots].forEach(s => {
+                ctx.fillStyle = s.color;
+                s.tail.forEach((t, i) => {
+                    if(i % 2 == 0) { ctx.beginPath(); ctx.arc(t.x, t.y, 12, 0, 7); ctx.fill(); }
+                });
+                ctx.fillStyle = "white"; ctx.fillText(s.name, s.x - 15, s.y - 25);
+            });
+            ctx.restore();
+        }
+
+        function updateLeaders() {
+            let sorted = [player, ...bots].sort((a,b) => b.score - a.score).slice(0, 10);
+            let h = "";
+            sorted.forEach(s => {
+                h += `<div class="leader-entry" onclick="killAny('${s.id}')">${s.name}: ${Math.floor(s.score)}</div>`;
+            });
+            document.getElementById("list-box").innerHTML = h;
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Adam Asmaca Mobile</title>
+    <style>
+        /* Telefonlar için tam ekran ve koyu tema */
+        body { font-family: sans-serif; text-align: center; background-color: #121212; color: white; margin: 0; padding: 20px; touch-action: manipulation; }
+        .container { max-width: 500px; margin: auto; background: #1e1e1e; padding: 20px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        
+        h1 { color: #00d2ff; font-size: 2em; }
+        
+        /* Büyük Butonlar */
+        .btn { width: 100%; padding: 20px; margin: 10px 0; font-size: 1.2em; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; }
+        .btn-basla { background: #00c853; color: white; }
+        .btn-admin { background: #555; color: #ccc; font-size: 0.9em; width: 60%; }
+        
+        /* Oyun Alanı */
+        #kelime-alani { font-size: 2em; letter-spacing: 8px; margin: 20px 0; color: #ffeb3b; min-height: 50px; }
+        
+        /* Görünmez ama klavyeyi tetikleyen input */
+        #harf-input { 
+            padding: 15px; width: 60px; font-size: 1.5em; text-align: center; 
+            border-radius: 10px; border: 2px solid #00d2ff; background: #333; color: white;
+            margin-bottom: 15px;
+        }
+
+        .tahmin-btn { background: #00d2ff; color: black; padding: 15px 30px; border-radius: 10px; font-weight: bold; border: none; width: 100%; }
+        
+        #denenenler { color: #888; margin-top: 15px; font-size: 0.9em; }
+        
+        /* Admin Paneli */
+        .admin-alt { margin-top: 20px; padding: 15px; border: 1px dashed #555; border-radius: 10px; display: none; }
+        .admin-alt input { width: 80%; padding: 10px; margin: 5px; border-radius: 5px; border: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="ana-menu">
+        <h1>ADAM ASMACA</h1>
+        <button class="btn btn-basla" onclick="oyunuBaslat(false)">BAŞLA</button>
+        <button class="btn btn-admin" onclick="adminGiris()">ADMİN GİRİŞİ</button>
+    </div>
+
+    <div id="oyun-ekrani" style="display:none;">
+        <div id="can-bilgi" style="font-size: 1.2em;">Can: <span id="can-sayisi" style="color:#ff5252;">6</span></div>
+        <div id="kelime-alani">_ _ _ _</div>
+        
+        <input type="text" id="harf-input" maxlength="1" autocomplete="off" autofocus>
+        <button class="tahmin-btn" onclick="tahminYap()">HARFİ DENE</button>
+        
+        <p id="denenenler"></p>
+
+        <div id="admin-paneli" class="admin-alt">
+            <h4 style="color:#ffeb3b">ADMİN MODU AKTİF</h4>
+            <input type="text" id="ozel-kelime" placeholder="Gizli Kelime Yaz">
+            <button onclick="kelimeDegistir()" style="background:#6200ea; color:white; padding:10px; border:none; border-radius:5px; width:100%;">Kelimeyi Ayarla</button>
+            <button onclick="canFull()" style="background:#ff9100; color:white; padding:10px; border:none; border-radius:5px; width:100%; margin-top:5px;">Canı 99 Yap</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const kelimeler = ["ARABA", "TELEFON", "ELMA", "DÜNYA", "BALIK"];
+    let secilenKelime, tahminEdilen, can, denenenler, isAdmin = false;
+
+    function adminGiris() {
+        let sifre = prompt("Admin Şifresini Yazın:");
+        if (sifre === "M.FARUK76") {
+            alert("Hoş geldin M. Faruk! Yetkiler tanımlandı.");
+            oyunuBaslat(true);
+        } else {
+            alert("Şifre Yanlış!");
+        }
+    }
+
+    function oyunuBaslat(adminMi) {
+        isAdmin = adminMi;
+        document.getElementById("ana-menu").style.display = "none";
+        document.getElementById("oyun-ekrani").style.display = "block";
+        
+        if (isAdmin) document.getElementById("admin-paneli").style.display = "block";
+
+        secilenKelime = kelimeler[Math.floor(Math.random() * kelimeler.length)];
+        tahminEdilen = Array(secilenKelime.length).fill("_");
+        can = 6;
+        denenenler = [];
+        guncelle();
+        
+        // Telefon klavyesini otomatik aç
+        setTimeout(() => document.getElementById("harf-input").focus(), 500);
+    }
+
+    function guncelle() {
+        document.getElementById("kelime-alani").innerText = tahminEdilen.join(" ");
+        document.getElementById("can-sayisi").innerText = can;
+        document.getElementById("denenenler").innerText = "Denenenler: " + denenenler.join(", ");
+    }
+
+    function tahminYap() {
+        let input = document.getElementById("harf-input");
+        let harf = input.value.toUpperCase();
+        input.value = "";
+        input.focus(); // Klavyeyi açık tutar
+
+        if (!harf || denenenler.includes(harf)) return;
+
+        denenenler.push(harf);
+        if (secilenKelime.includes(harf)) {
+            for (let i = 0; i < secilenKelime.length; i++) {
+                if (secilenKelime[i] === harf) tahminEdilen[i] = harf;
+            }
+        } else {
+            can--;
+        }
+        guncelle();
+        kontrol();
+    }
+
+    function kontrol() {
+        if (!tahminEdilen.includes("_")) {
+            alert("TEBRİKLER! Bildin.");
+            location.reload();
+        } else if (can <= 0) {
+            alert("KAYBETTİN! Kelime: " + secilenKelime);
+            location.reload();
+        }
+    }
+
+    function kelimeDegistir() {
+        let yeni = document.getElementById("ozel-kelime").value.toUpperCase();
+        if (yeni) {
+            secilenKelime = yeni;
+            tahminEdilen = Array(yeni.length).fill("_");
+            can = 6;
+            denenenler = [];
+            guncelle();
+            alert("Kelime '" + yeni + "' olarak güncellendi!");
+        }
+    }
+
+    function canFull() {
+        can = 99;
+        guncelle();
+        alert("Ölümsüzlük aktif!");
+    }
+</script>
+
+</body>
+</html>

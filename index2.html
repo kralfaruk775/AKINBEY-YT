@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Subway Runner - Ucuz Trambolin Modu</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #87CEEB; font-family: sans-serif; touch-action: none; }
+        #ui { position: absolute; top: 20px; width: 100%; text-align: center; color: white; text-shadow: 2px 2px 4px #000; pointer-events: none; display: none; }
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; z-index: 10; }
+        button { padding: 15px 40px; font-size: 20px; cursor: pointer; border: none; border-radius: 12px; font-weight: bold; margin: 8px; width: 300px; transition: 0.2s; }
+        .btn-start { background: #4CAF50; color: white; }
+        .btn-shop { background: #ffcc00; color: black; }
+        .btn-back { background: #f44336; color: white; }
+        #totalScoreDisplay { font-size: 22px; color: #ffcc00; margin-bottom: 15px; }
+        button:active { transform: scale(0.95); }
+    </style>
+</head>
+<body>
+
+    <div id="mainMenu" class="overlay">
+        <h1>SUBWAY RUNNER 3D</h1>
+        <div id="totalScoreDisplay">TOPLAM SKOR: 0</div>
+        <button class="btn-start" onclick="startGame()">OYUNU BAŞLAT</button>
+        <button class="btn-shop" onclick="toggleShop(true)">DÜKKAN</button>
+    </div>
+
+    <div id="shopMenu" class="overlay" style="display:none;">
+        <h1>DÜKKAN</h1>
+        <div id="shopTotalScore">BAKİYE: 0</div>
+        <br>
+        <button id="buySkateBtn" class="btn-shop" onclick="buyItem('skate')">🛹 KIRMIZI KAYKAY (500)</button>
+        <button id="buyTrampolineBtn" class="btn-shop" style="background:#00ffff;" onclick="buyItem('trampoline')">🚀 HIZ TRAMBOLİNİ (1000)</button>
+        <br>
+        <button class="btn-back" onclick="toggleShop(false)">GERİ DÖ</button>
+    </div>
+
+    <div id="ui">
+        <h2>SKOR: <span id="gameScore">0</span></h2>
+        <div id="multDisplay" style="color:#00ff00; font-weight:bold; font-size:20px;">Çarpan: 1x</div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        let scene, camera, renderer, player, skateboard;
+        let obstacles = [], houses = [];
+        let gameScore = 0;
+        let totalScore = parseInt(localStorage.getItem('sub_score_v4')) || 0;
+        let hasSkate = localStorage.getItem('sub_skate_v4') === 'true';
+        let hasTrampoline = localStorage.getItem('sub_trampoline_v4') === 'true';
+        
+        let currentLane = 1, lanes = [-2.5, 0, 2.5];
+        let gameActive = false;
+        let gameSpeed = 0.15;
+        let clock = new THREE.Clock();
+
+        function updateUI() {
+            document.getElementById('totalScoreDisplay').innerText = "TOPLAM SKOR: " + totalScore;
+            document.getElementById('shopTotalScore').innerText = "BAKİYE: " + totalScore;
+            if(hasSkate) document.getElementById('buySkateBtn').innerText = "KAYKAY: SAHİPSİN";
+            if(hasTrampoline) document.getElementById('buyTrampolineBtn').innerText = "TRAMBOLİN: SAHİPSİN";
+        }
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            const light = new THREE.DirectionalLight(0xffffff, 1.2);
+            light.position.set(10, 20, 10); scene.add(light);
+            scene.add(new THREE.AmbientLight(0x707070));
+
+            // Yol
+            const road = new THREE.Mesh(new THREE.PlaneGeometry(8, 2000), new THREE.MeshPhongMaterial({ color: 0x333333 }));
+            road.rotation.x = -Math.PI / 2; scene.add(road);
+
+            // SARI KALDIRIMLAR
+            const swMat = new THREE.MeshPhongMaterial({ color: 0xffff00 });
+            const swL = new THREE.Mesh(new THREE.PlaneGeometry(4, 2000), swMat);
+            swL.rotation.x = -Math.PI / 2; swL.position.set(-6, 0.05, 0); scene.add(swL);
+            const swR = swL.clone(); swR.position.x = 6; scene.add(swR);
+
+            // OYUNCU (KOLLAR VE SAÇ)
+            player = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1, 0.4), new THREE.MeshPhongMaterial({ color: 0x0066ff }));
+            body.position.y = 1; player.add(body);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 16), new THREE.MeshPhongMaterial({ color: 0xffdbac }));
+            head.position.y = 1.7; player.add(head);
+            const hair = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, 0.45), new THREE.MeshPhongMaterial({ color: 0x000000 }));
+            hair.position.y = 2; player.add(hair);
+            
+            player.armL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.2), new THREE.MeshPhongMaterial({ color: 0x0066ff }));
+            player.armL.position.set(-0.45, 1.2, 0); player.add(player.armL);
+            player.armR = player.armL.clone(); player.armR.position.x = 0.45; player.add(player.armR);
+            player.legL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.8, 0.25), new THREE.MeshPhongMaterial({ color: 0x222222 }));
+            player.legL.position.set(-0.2, 0.4, 0); player.add(player.legL);
+            player.legR = player.legL.clone(); player.legR.position.x = 0.2; player.add(player.legR);
+
+            // KIRMIZI KAYKAY
+            skateboard = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 1.6), new THREE.MeshPhongMaterial({ color: 0xff0000 }));
+            skateboard.position.y = 0.06;
+            if(hasSkate || hasTrampoline) player.add(skateboard);
+
+            player.position.set(0, 0, -5); scene.add(player);
+            camera.position.set(0, 4.5, 3); camera.lookAt(0, 1, -10);
+
+            for(let i = 0; i < 40; i++) spawnHouse(i * -10);
+            updateUI();
+            animate();
+        }
+
+        function buyItem(type) {
+            if(type === 'skate' && totalScore >= 500 && !hasSkate) {
+                totalScore -= 500; hasSkate = true;
+                localStorage.setItem('sub_skate_v4', 'true');
+                player.add(skateboard);
+            } else if(type === 'trampoline' && totalScore >= 1000 && !hasTrampoline) {
+                totalScore -= 1000; hasTrampoline = true;
+                localStorage.setItem('sub_trampoline_v4', 'true');
+                if(!hasSkate) player.add(skateboard);
+            } else {
+                alert("Skor yetersiz veya zaten satın aldın!");
+                return;
+            }
+            localStorage.setItem('sub_score_v4', totalScore);
+            updateUI();
+            alert("Hayırlı olsun!");
+        }
+
+        function toggleShop(show) {
+            document.getElementById('mainMenu').style.display = show ? 'none' : 'flex';
+            document.getElementById('shopMenu').style.display = show ? 'flex' : 'none';
+        }
+
+        function spawnHouse(zPos) {
+            const h = Math.random() * 6 + 5;
+            const house = new THREE.Mesh(new THREE.BoxGeometry(4, h, 10), new THREE.MeshPhongMaterial({ color: `hsl(${Math.random()*360}, 20%, 40%)` }));
+            house.position.set(-8, h/2, zPos); houses.push(house); scene.add(house);
+            const hr = house.clone(); hr.position.x = 8; houses.push(hr); scene.add(hr);
+        }
+
+        function spawnObstacle() {
+            if (!gameActive) return;
+            const obs = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), new THREE.MeshPhongMaterial({ color: 0xff4400 }));
+            obs.position.set(lanes[Math.floor(Math.random()*3)], 0.75, -150);
+            scene.add(obs); obstacles.push(obs);
+            setTimeout(spawnObstacle, Math.max(400, 1700 - (gameScore / 10)));
+        }
+
+        function startGame() {
+            document.getElementById('mainMenu').style.display = 'none';
+            document.getElementById('ui').style.display = 'block';
+            gameScore = 0;
+            let mult = 1;
+            if(hasTrampoline) mult = 5; else if(hasSkate) mult = 2;
+            document.getElementById('multDisplay').innerText = "Çarpan: " + mult + "x";
+            gameActive = true;
+            spawnObstacle();
+        }
+
+        // KONTROLLER
+        window.addEventListener('keydown', (e) => {
+            if (e.key.toLowerCase() === 'a' && currentLane > 0) currentLane--;
+            if (e.key.toLowerCase() === 'd' && currentLane < 2) currentLane++;
+        });
+        window.addEventListener('touchstart', (e) => {
+            if (e.touches[0].clientX < window.innerWidth / 2) { if (currentLane > 0) currentLane--; }
+            else { if (currentLane < 2) currentLane++; }
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (!gameActive) { renderer.render(scene, camera); return; }
+
+            const t = clock.getElapsedTime();
+            const difficultyFactor = 1 + (gameScore / 2500);
+            player.position.x = THREE.MathUtils.lerp(player.position.x, lanes[currentLane], 0.15);
+            
+            player.legL.rotation.x = Math.sin(t * 12) * 0.5;
+            player.legR.rotation.x = -Math.sin(t * 12) * 0.5;
+            player.armL.rotation.x = -Math.sin(t * 12) * 0.5;
+            player.armR.rotation.x = Math.sin(t * 12) * 0.5;
+
+            obstacles.forEach((obs, i) => {
+                obs.position.z += gameSpeed * 2.5 * difficultyFactor;
+                if (obs.position.z > 5) {
+                    scene.remove(obs); obstacles.splice(i, 1);
+                    let gain = 10;
+                    if(hasTrampoline) gain = 50; else if(hasSkate) gain = 20;
+                    gameScore += gain;
+                    document.getElementById('gameScore').innerText = gameScore;
+                }
+                if (player.position.distanceTo(obs.position) < 1.3) {
+                    gameActive = false;
+                    totalScore += gameScore;
+                    localStorage.setItem('sub_score_v4', totalScore);
+                    alert("YANDIN! Bu turda kazandığın: " + gameScore);
+                    location.reload();
+                }
+            });
+
+            houses.forEach(h => { h.position.z += gameSpeed * difficultyFactor; if(h.position.z > 20) h.position.z = -380; });
+            renderer.render(scene, camera);
+        }
+
+        init();
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
